@@ -9,7 +9,7 @@ import { h, avatar, figure } from './ui.js';
 // The 鸣谢 and makers are players' own names: rawText keeps them as written in 繁體 too.
 import { rawText } from './lang.js';
 
-const ART = { dusk: 'assets/ai/ending/dusk.webp', dawn: 'assets/ai/ending/dawn.webp', court: 'assets/ai/ending.webp', hall: 'assets/ai/ending/hall.webp', fallen: 'assets/ai/ending/fallen.webp' };
+const ART = { dusk: 'assets/ai/ending/dusk.webp', dawn: 'assets/ai/ending/dawn.webp', court: 'assets/ai/ending.webp', hall: 'assets/ai/ending/hall.webp', fallen: 'assets/ai/ending/fallen.webp', ohigashi: 'assets/ai/ending/ohigashi.webp', eiroku: 'assets/ai/ending/eiroku.webp' };
 const MAKERS = ['刀刀丶君@bilibili', '拉面家里做@bilibili'];
 const LEVEL = ['LEVEL 1', 'LEVEL 2', 'LEVEL 3'];
 const FEATURED = 12; // officers with a card of their own after the ruler; the rest pass together, so a long roll stays a pleasure
@@ -195,4 +195,20 @@ export async function playFall(lines, heading, onReady) {
   await sleep(SHOT.fade); stage.guard();
   await stage.wait();
   return stage;
+}
+
+// 历史事件（如「桶狭间奇袭」「永禄之变」）：一张全屏事件图，图下方逐行显示文字，点击/按键推进。
+// art 为 ART 中的图键（缺省沿用桶狭间图），每个事件可指定自己的事件图。
+// 与结局共用 makeStage 的全屏演出，但结束后只返回 stage，由调用方 close()，不回标题。
+export async function playHistorical(heading, lines, art = 'ohigashi', onReady) {
+  const img = ART[art] || ART.ohigashi;
+  await preload(img);
+  const stage = makeStage();
+  onReady?.();
+  await stage.paint(img);
+  const box = stage.add(h('div', { class: 'end-fall' }, h('h2', {}, heading), lines.map((t) => h('p', {}, t)), h('span', { class: 'end-more' }, '▼ 继续')));
+  box.getBoundingClientRect(); box.classList.add('in');
+  await sleep(SHOT.fade); stage.guard();
+  await stage.wait();
+  stage.close();
 }

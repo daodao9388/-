@@ -11,7 +11,7 @@ import { frameCap, pacer } from './framecap.js';
 import { loadManifest, loadPixelTexture, equipIcon } from './assets.js';
 import { Audio } from './audio.js';
 import { playVignette, sceneFor, cueFor, sceneFrame, vignettesOn, setVignettes, recordText } from './vignette.js';
-import { playUnification, playFall } from './ending.js';
+import { playUnification, playFall, playHistorical } from './ending.js';
 import { createStrategy, colorOf } from './strategy.js';
 import { createStrategyFlat } from './strategyflat.js';
 import { createStrategyShell } from './strategyshell.js';
@@ -3661,6 +3661,14 @@ async function showEvent(e) {
       break;
     }
     case 'join': addLog(`${name(e.id)}加入${factionName(e.faction)}军`); if (e.faction === P) await message('来投', e.lord != null ? `${name(e.id)}追随旧主${name(e.lord)}前来投奔，加入我军。` : `${name(e.id)}前来投奔，加入我军。`, e.id, 'joy'); break;
+    case 'historical': {
+      // 历史事件：全屏事件图 + 图下文字。事件结果（如主君死亡与继位）已由规则层执行完毕。
+      addLog(`<strong>历史事件：${e.heading}</strong>`);
+      for (const line of e.text || []) addLog(line);
+      if (audio.cue('cue-historical') === false) audio.sfx('sfx-horn');
+      await playHistorical(e.heading, e.text || [], e.art || 'ohigashi');
+      break;
+    }
     case 'death': for (const id of e.list) { addLog(`<em>${name(id)}病逝</em>`); if (e.faction === P) await message('病逝', `${name(id)}因病去世了。`, id, 'grief'); } break;
     // Another faction's succession and fall close by themselves after the original's 240 frames.
     case 'heir': { const lapse = e.captured ? preferLapse(e.faction) : ''; addLog(`${name(e.old)}${e.captured ? '被俘' : '去世'}，${name(e.heir)}继位`); if (lapse) addLog(lapse); await message('继位', `君主${name(e.old)}${e.captured ? '被俘' : '去世'}，${name(e.heir)}继承了大业。${e.quit.length ? `<br>${e.quit.map(name).join('、')}因不服而离去。` : ''}${lapse ? `<br>${lapse}` : ''}`, e.heir, 'calm', { auto: e.faction === P ? 0 : paced(ORIGINAL.notice) }); break; }

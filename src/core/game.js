@@ -470,6 +470,33 @@ async function rotate(g, io) {
       else { const list = riots(g); if (list.length) await io.event({ type: 'riot', list }); }
       if (g.month === 7 || g.month === 8) await io.event({ type: 'disaster', kind: 'drought', list: disaster(g, 'drought') });
       if (g.month === 4 || g.month === 5) await io.event({ type: 'disaster', kind: 'flood', list: disaster(g, 'flood') });
+      // 历史事件「桶狭间奇袭」：1561年1月，织田信长与今川义元仍各自为君主且都在世时触发。
+      // 一次标记写入 g.events，兼容旧存档（缺省即视为未触发）。
+      if (g.year === 1561 && g.month === 0 && !(g.events ||= []).includes('ohigashi')
+          && isRuler(g, 21) && isRuler(g, 55)
+          && g.officers[21]?.status !== DEAD && g.officers[55]?.status !== DEAD) {
+        g.events.push('ohigashi');
+        await io.event({ type: 'historical', heading: '桶狭间奇袭', text: ['织田信长在桶狭间以少胜多，奇袭击杀今川义元。'] });
+        // 事件结果：今川义元（id=55）阵亡，其势力（今川）按继位规则处理。
+        kill(g, 55);
+        await succession(g, io, 4, 55);
+        await checkFactions(g, io);
+        if (g.over) return;
+      }
+      // 历史事件「永禄之变」：1565年1月，足利义辉（id=76）为朝廷主君且在世，松永久秀（111）、三好长庆（121）也都在世时触发。
+      // 一次标记写入 g.events，兼容旧存档（缺省即视为未触发）。
+      if (g.year === 1565 && g.month === 0 && !(g.events ||= []).includes('eiroku')
+          && isRuler(g, 76)
+          && g.officers[76]?.status !== DEAD && g.officers[111]?.status !== DEAD && g.officers[121]?.status !== DEAD) {
+        g.events.push('eiroku');
+        await io.event({ type: 'historical', heading: '永禄之变', art: 'eiroku', text: ['松永久秀联合三好三人众，袭击杀害将军足利义辉。'] });
+        // 事件结果：足利义辉（id=76）遇害，其势力按继位规则处理（无继承者则灭亡）。
+        const ef = g.factions.find((f) => f.ruler === 76);
+        kill(g, 76);
+        if (ef) await succession(g, io, ef.id, 76);
+        await checkFactions(g, io);
+        if (g.over) return;
+      }
     }
     const joined = autoJoin(g, f);
     if (joined) await io.event({ type: 'join', faction: f, ...joined });
