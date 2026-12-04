@@ -310,6 +310,11 @@ export function naturalDeaths(g, f) {
   if (ruler != null && dies(ruler)) { kill(g, ruler); dead.push(ruler); }
   return dead;
   function dies(id) {
+    // 第四次川中岛合战的两位主角（武田信繁52 / 山本勘助165）史实卒于1561年，
+    // 但他们的阵亡应由1561年9月的历史剧情来演出，而非寿终病亡。剧情触发前把两人
+    // 从自然死亡中豁免：否则两人若都在9月前病故，factionOf 均为 NONE，
+    // 事件条件会永久不满足（该事件仅在1561年9月检查一次），剧情再也不会触发。
+    if ((id === 52 || id === 165) && g.year <= 1561 && !(g.events ||= []).includes('kawanakajima')) return false;
     const d = g.year - D.officers[id].death;
     return d >= 0 && r(200) < DEATH_P[Math.min(6, d)];
   }
