@@ -11,7 +11,7 @@ import { frameCap, pacer } from './framecap.js';
 import { loadManifest, loadPixelTexture, equipIcon } from './assets.js';
 import { Audio } from './audio.js?v=5';
 import { playVignette, sceneFor, cueFor, sceneFrame, vignettesOn, setVignettes, recordText } from './vignette.js?v=5';
-import { playUnification, playFall, playHistorical } from './ending.js';
+import { playUnification, playFall, playHistorical } from './ending.js?v=5';
 import { createStrategy, colorOf } from './strategy.js';
 import { createStrategyFlat } from './strategyflat.js';
 import { createStrategyShell } from './strategyshell.js';
