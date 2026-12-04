@@ -497,6 +497,18 @@ async function rotate(g, io) {
         await checkFactions(g, io);
         if (g.over) return;
       }
+      // 历史事件「第四次川中岛合战」：1561年9月，武田（信玄，id=1）与上杉（谦信，id=0）两势力并存，
+      // 且武田信繁（id=52）或山本勘助（id=165）至少一人仍属武田势力时触发。一次标记写入 g.events。
+      if (g.year === 1561 && g.month === 8 && !(g.events ||= []).includes('kawanakajima')
+          && g.factions[1]?.ruler === 1 && g.factions[2]?.ruler === 0
+          && (factionOf(g, 52) === 1 || factionOf(g, 165) === 1)) {
+        g.events.push('kawanakajima');
+        await io.event({ type: 'historical', heading: '第四次川中岛合战', art: 'kawanakajima', text: ['1561年爆发第四次川中岛合战，武田信繁和山本勘助阵亡。'] });
+        // 事件结果：武田信繁（52）、山本勘助（165）中属于武田势力者阵亡。
+        for (const id of [52, 165]) if (factionOf(g, id) === 1) kill(g, id);
+        await checkFactions(g, io);
+        if (g.over) return;
+      }
     }
     const joined = autoJoin(g, f);
     if (joined) await io.event({ type: 'join', faction: f, ...joined });

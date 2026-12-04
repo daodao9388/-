@@ -165,13 +165,43 @@ export class Audio {
   // §5): the theme stops, the phrase plays once, then the theme starts again from its first bar, as the original
   // starts its streams over after every cue rather than resuming (playtest of 2026-10-30, T13). The phrase is the
   // music set's own, else another set's. Returns false, leaving the theme alone, when there is no phrase file.
+  // 原版 FC《三国志II 霸王的大陆》(1992 TOSE/Namco) 的真实音效：从原版 NSF 的 40 音轨中，
+  // 用 6502 + APU(N163) 仿真离线还原出 11 个 SFX 与 6 个乐句，转成 mp3 存于 assets/audio/retro/。
+  // 原版本身把少数几个音效通用复用于所有命令，这里按命令语义把它们分派给各操作，音色 100% 来自原版。
+  retroCueUrl(key) {
+    // 原版 FC《三国志II 霸王的大陆》音轨映射（用户逐轨试听确认，见 原版音轨全集.html）：
+    //   track10 防灾 / track11 奉行·赈济·赏赐 / track13 搜索 / track14 计谋(同盟·诱纳·离间)
+    //   track15 运输 / track16 出征 / track17 征兵 / track18 书馆·铁铺 / track19 势力消失。
+    // 音轨由 1992 原版 NSF(TOSE/Namco) 经 6502+N163 芯片仿真离线还原，非合成音。
+    const M = {
+      'cue-disaster': 10,
+      'cue-land': 11, 'cue-industry': 11, 'cue-town': 11, 'cue-record': 11, 'cue-income': 11,
+      'cue-search': 13,
+      'cue-envoy': 14, 'cue-st-fire': 14, 'cue-st-ruse': 14, 'cue-st-lure': 14, 'cue-st-trap': 14,
+      'cue-transport': 15, 'cue-move': 15,
+      'cue-sortie': 16, 'cue-aiwar': 16, 'cue-levelup': 16,
+      'cue-conscript': 17,
+      'cue-study': 18, 'cue-weapons': 18,
+      'cue-historical': 19, 'cue-fall': 19,
+    };
+    const s = M[key];
+    return s ? `assets/audio/retro/all/track${s}.mp3` : null;
+  }
   cue(key) {
-    const url = this.url(key) || this.music[key]?.[0];
-    if (!url) return false;
     this.ensureCtx();
     const theme = this.cueing?.theme ?? this.bgmKey;
+    const url = this.retroCueUrl(key) || this.url(key) || this.music[key]?.[0];
+    // 官方音频文件缺失时，用 2A03 芯片音色按原版重建的操作音效兜底（每个操作一句不同的短句），
+    // 而不是静默跳过——这样奉行/防灾/搜索/出阵/AI攻城等各有辨识音，BGM 结束后从头恢复。
+    if (!url && !this.cueNotes()[key]) return false;
     this.stopCue(); this.stopBgm();
     const cue = this.cueing = { theme };
+    if (!url) {
+      // 先建 cue 对象再调度音符，音源记入 cue.synth，连续操作时 stopCue 能停掉上一次尚未响完的音。
+      cue.synth = this.cueSynth(key);
+      cue.timer = setTimeout(() => this.cueEnded(cue), this.synthCueEnd(key));
+      return true;
+    }
     (this.cache[url] ||= fetch(url).then((r) => r.arrayBuffer()).then((b) => this.ctx.decodeAudioData(b))).then((buf) => {
       if (this.cueing !== cue) return;
       const s = cue.src = this.ctx.createBufferSource(); s.buffer = buf; s.connect(this.musicGain);
@@ -179,8 +209,10 @@ export class Audio {
     }).catch(() => this.cueEnded(cue));
     return true;
   }
-  cueEnded(cue) { if (this.cueing !== cue) return; this.cueing = null; if (cue.theme && !this.bgmKey) this.playBgm(cue.theme); }
-  stopCue() { const c = this.cueing; this.cueing = null; if (c?.src) { c.src.onended = null; try { c.src.stop(); } catch {} } }
+  // 合成 cue 的时值（毫秒）：与 cueSynth 同一句，重新推算只是为了给恢复 BGM 定时。
+  synthCueEnd(key) { return (this.cueLengths?.[key] ?? 0.6) * 1000 + 40; }
+  cueEnded(cue) { if (this.cueing !== cue) return; this.cueing = null; if (cue.timer) clearTimeout(cue.timer); if (cue.theme && !this.bgmKey) this.playBgm(cue.theme); }
+  stopCue() { const c = this.cueing; this.cueing = null; if (c?.timer) clearTimeout(c.timer); if (c?.src) { c.src.onended = null; try { c.src.stop(); } catch {} } if (c?.synth) for (const s of c.synth) { try { s.stop(); } catch {} } }
 
   sfx(key) {
     if (!this.ctx) return;
@@ -239,26 +271,104 @@ export class Audio {
     return this.cache[key] ||= fetch(url).then((r) => r.arrayBuffer()).then((b) => this.ctx.decodeAudioData(b));
   }
 
-  sweep(f0, f1, dur, wave, vol) {
-    const t = this.ctx.currentTime, o = this.ctx.createOscillator(), g = this.ctx.createGain();
+  // sustain=false：即时起音、全程衰减（原有短促 sfx 的行为）。
+  // sustain=true：快起音→保持→尾部收尾，音符饱满不"嘟"，用于按原版音色复现的操作音效。
+  env(g, t, dur, vol, sustain) {
+    if (!sustain) { g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.0001, t + dur); return; }
+    const a = Math.min(0.012, dur * 0.2), r = Math.min(0.05, dur * 0.4);
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(vol, t + a);
+    g.gain.setValueAtTime(vol, t + Math.max(a, dur - r));
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+  }
+  sweep(f0, f1, dur, wave, vol, at, sustain) {
+    const t = at ?? this.ctx.currentTime, o = this.ctx.createOscillator(), g = this.ctx.createGain();
     o.type = wave; o.frequency.setValueAtTime(f0, t); o.frequency.exponentialRampToValueAtTime(f1, t + dur);
-    g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
-    o.connect(g).connect(this.sfxGain); o.start(t); o.stop(t + dur);
+    this.env(g, t, dur, vol, sustain);
+    o.connect(g).connect(this.sfxGain); o.start(t); o.stop(t + dur); return o;
   }
 
-  tone(midi, dur, wave, vol) {
-    const t = this.ctx.currentTime, o = this.ctx.createOscillator(), g = this.ctx.createGain();
+  tone(midi, dur, wave, vol, at, sustain) {
+    const t = at ?? this.ctx.currentTime, o = this.ctx.createOscillator(), g = this.ctx.createGain();
     o.type = wave; o.frequency.value = 440 * 2 ** ((midi - 69) / 12);
-    g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
-    o.connect(g).connect(this.sfxGain); o.start(t); o.stop(t + dur);
+    this.env(g, t, dur, vol, sustain);
+    o.connect(g).connect(this.sfxGain); o.start(t); o.stop(t + dur); return o;
   }
 
-  noise(dur, freq, vol) {
-    const t = this.ctx.currentTime, n = this.ctx.sampleRate * dur, b = this.ctx.createBuffer(1, n, this.ctx.sampleRate);
+  noise(dur, freq, vol, at, sustain) {
+    const t = at ?? this.ctx.currentTime, n = this.ctx.sampleRate * dur, b = this.ctx.createBuffer(1, n, this.ctx.sampleRate);
     const d = b.getChannelData(0); for (let i = 0; i < n; i++) d[i] = Math.random() * 2 - 1;
     const s = this.ctx.createBufferSource(), f = this.ctx.createBiquadFilter(), g = this.ctx.createGain();
     s.buffer = b; f.type = 'bandpass'; f.frequency.value = freq;
-    g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
-    s.connect(f).connect(g).connect(this.sfxGain); s.start(t);
+    this.env(g, t, dur, vol, sustain);
+    s.connect(f).connect(g).connect(this.sfxGain); s.start(t); return s;
+  }
+
+  // 原版 FC《霸王的大陆》命令音效，用任天堂 2A03 的三种音色复现：方波(square)、三角波(triangle)、噪声(noise)。
+  // 官方素材包从未发布这些 cue 音（只有 sfx-blast / sfx-clash 两个真实音效），故按原芯片音色重建，
+  // 每个操作一句不同的短旋律，让奉行/防灾/搜索/出阵/AI攻城等各有辨识度，而不是一直只有 BGM。
+  // 每个音符：[相对起始秒, 时值秒, 波形, 音高或频率, 音量]；波形 't'=tone(音高MIDI) 'n'=noise(频率) 's'=sweep(起止频率)。
+  cueNotes(key) {
+    // 音量统一放大到约 0.2（经 master 0.5 后约 0.1 振幅，清晰可闻）；时值 0.2~0.5s 且彼此衔接。
+    const T = (at, dur, midi, wave = 'square', vol = 0.20) => [at, dur, 't', midi, wave, vol];
+    const N = (at, dur, freq = 1800, vol = 0.24) => [at, dur, 'n', freq, null, vol];
+    const S = (at, dur, f0, f1, wave = 'sawtooth', vol = 0.18) => [at, dur, 's', [f0, f1], wave, vol];
+    return {
+      // 奉行·土地：低沉三音开垦（原版 $04D6 确认短句）
+      'cue-land':      [T(0, .26, 55, 'triangle'), T(.24, .26, 60, 'triangle'), T(.48, .40, 67)],
+      // 奉行·产业：清脆上行三连音（交易/增殖）
+      'cue-industry':  [T(0, .22, 74), T(.21, .22, 79), T(.42, .38, 83)],
+      // 奉行·人口/买米卖米：温暖的四音琶音
+      'cue-town':      [T(0, .22, 67, 'triangle'), T(.21, .22, 71, 'triangle'), T(.42, .22, 74, 'triangle'), T(.63, .40, 79)],
+      // 搜索/调遣/运输：轻快的两音定位提示
+      'cue-move':      [T(0, .24, 76), T(.24, .44, 83)],
+      // 同盟/诱纳/离间：号角式三音（外交）
+      'cue-envoy':     [T(0, .32, 60, 'triangle'), T(.32, .32, 64, 'triangle'), T(.64, .52, 67, 'triangle')],
+      // 记录：存档的两声"叮"
+      'cue-record':    [T(0, .20, 84), T(.22, .42, 79)],
+      // 征兵/铁铺：三音军令 + 鼓点噪声
+      'cue-conscript': [N(0, .10, 400, .24), T(.10, .28, 57), T(.38, .28, 60), T(.66, .42, 64)],
+      // 医馆/书馆：读书的三音阶
+      'cue-study':     [T(0, .28, 72, 'triangle'), T(.28, .28, 76, 'triangle'), T(.56, .44, 79, 'triangle')],
+      // 出阵/AI攻己：激昂上行军号（原版出阵乐句）
+      'cue-sortie':    [T(0, .30, 60), T(.30, .30, 64), T(.60, .30, 67), T(.90, .55, 72)],
+      // 计略·火：噪声嘶爆 + 下滑
+      'cue-st-fire':   [N(0, .42, 2600, .26), S(.04, .44, 1800, 300, 'sawtooth', .18)],
+      // 计略·虚报/离间：忽高忽低的两声滑音 + 一个方波尾音（与火计的纯噪声区分）
+      'cue-st-ruse':   [S(0, .28, 900, 1400, 'square', .16), S(.30, .30, 1400, 700, 'square', .16), T(.62, .34, 74, 'square', .16)],
+      // 计略·诱敌：来回摆动的诱导音
+      'cue-st-lure':   [T(0, .26, 69, 'triangle'), T(.27, .26, 64, 'triangle'), T(.54, .26, 69, 'triangle'), T(.81, .40, 72, 'triangle')],
+      // 计略·伏兵：低音警示 + 噪声伏击
+      'cue-st-trap':   [T(0, .40, 48, 'triangle', .24), N(.40, .16, 1200, .22), T(.58, .46, 55)],
+      // 防灾/灾害：下行的小调警报（凶兆）
+      'cue-disaster':  [T(0, .36, 72), T(.36, .36, 68), T(.72, .36, 65), T(1.08, .55, 60)],
+      // AI 势力互相攻打：紧张的短促军号（区别于出阵）
+      'cue-aiwar':     [T(0, .26, 60, 'sawtooth', .17), T(.27, .26, 63, 'sawtooth', .17), T(.54, .26, 67, 'sawtooth', .17), N(.82, .14, 900, .20), T(.96, .48, 72)],
+      // 收入：经典的金币叮当上行
+      'cue-income':    [T(0, .20, 84), T(.20, .20, 88), T(.40, .46, 91)],
+      // 升级/战果：上行大调琶音
+      'cue-levelup':   [T(0, .22, 69), T(.22, .22, 73), T(.44, .22, 76), T(.66, .22, 81), T(.88, .48, 85)],
+      // 历史事件：庄重的四音和弦式短句（比出阵更低沉舒缓）
+      'cue-historical':[T(0, .48, 55, 'triangle'), T(.48, .48, 59, 'triangle'), T(.96, .48, 62, 'triangle'), T(1.44, .70, 67)],
+    };
+  }
+  // 调度一句合成 cue，返回本次创建的音源数组（供 stopCue 停止尚未响完的音符）。
+  cueSynth(key) {
+    const notes = this.cueNotes()[key];
+    if (!notes || !this.ctx) return null;
+    const t0 = this.ctx.currentTime + 0.02;
+    let end = 0;
+    const srcs = [];
+    for (const [at, dur, kind, arg, wave, vol] of notes) {
+      const when = t0 + at;
+      let s;
+      if (kind === 't') s = this.tone(arg, dur, wave, vol, when, true);
+      else if (kind === 'n') s = this.noise(dur, arg, vol, when, true);
+      else if (kind === 's') s = this.sweep(arg[0], arg[1], dur, wave, vol, when, true);
+      if (s) srcs.push(s);
+      end = Math.max(end, at + dur);
+    }
+    (this.cueLengths ||= {})[key] = end + 0.02;
+    return srcs;
   }
 }

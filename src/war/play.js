@@ -6,7 +6,7 @@ import * as THREE from 'three';
 import { W, H, STRATS, stratCount } from '../core/field.js';
 import { slash, sparkBurst, dustPuff, STRATEGY_FX, levelUp } from '../fx.js';
 import { name, cityName, takeLevelUps, DEAD, factionName } from '../core/game.js';
-import { playVignette } from '../vignette.js';
+import { playVignette } from '../vignette.js?v=5';
 import { ORIGINAL, paced, hold as holdBeat } from '../pace.js';
 import { stage } from '../commitguard.js';
 import { tween, STRAT_SCENE, STRAT_CUE, STRAT_FX } from './shared.js';

@@ -26,9 +26,11 @@ const SCENE_OF = { 防灾: 'disaster', 记录: 'record', 征兵: 'conscript', �
 // The phrase each command plays (the original's $04D6 writes, research/music-cues-evidence.md §5, and
 // research/music-cues.csv; assets/audio/*/cue-*.mp3 from tools/original_audio_placeholders.py). 侦察, 任命 and 分兵
 // have none in the original.
-const CUE_OF = { 防灾: 'cue-land', 赏赐: 'cue-industry', 赈济: 'cue-industry', 买米: 'cue-town', 卖米: 'cue-town', 卖宝: 'cue-town',
-  调遣: 'cue-move', 搜索: 'cue-move', 运输: 'cue-move', 同盟: 'cue-envoy', 诱纳: 'cue-envoy', 离间: 'cue-envoy', 记录: 'cue-record',
-  征兵: 'cue-conscript', 铁铺: 'cue-conscript', 医馆: 'cue-study', 书馆: 'cue-study' };
+// 原版 FC 音轨：track10 防灾 / track11 奉行·赈济·赏赐 / track13 搜索 / track14 计谋(同盟·诱纳·离间)
+// / track15 运输 / track16 出征 / track17 征兵 / track18 书馆·铁铺。 See src/audio.js retroCueUrl().
+const CUE_OF = { 防灾: 'cue-disaster', 赏赐: 'cue-industry', 赈济: 'cue-industry', 买米: 'cue-town', 卖米: 'cue-town', 卖宝: 'cue-town',
+  调遣: 'cue-transport', 搜索: 'cue-search', 运输: 'cue-transport', 同盟: 'cue-envoy', 诱纳: 'cue-envoy', 离间: 'cue-envoy', 记录: 'cue-record',
+  征兵: 'cue-conscript', 铁铺: 'cue-weapons', 医馆: 'cue-study', 书馆: 'cue-study' };
 export const cueFor = (act, sub) => (act === '奉行' ? { land: 'cue-land', industry: 'cue-industry', pop: 'cue-town' }[sub] || 'cue-land' : CUE_OF[act]);
 export const sceneFor = (act, sub) => (act === '奉行' ? { land: 'land', industry: 'industry', pop: 'pop' }[sub] || 'land' : SCENE_OF[act]);
 

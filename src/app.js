@@ -9,8 +9,8 @@ import { createPost } from './post.js';
 import { createQuality, warView } from './quality.js';
 import { frameCap, pacer } from './framecap.js';
 import { loadManifest, loadPixelTexture, equipIcon } from './assets.js';
-import { Audio } from './audio.js';
-import { playVignette, sceneFor, cueFor, sceneFrame, vignettesOn, setVignettes, recordText } from './vignette.js';
+import { Audio } from './audio.js?v=5';
+import { playVignette, sceneFor, cueFor, sceneFrame, vignettesOn, setVignettes, recordText } from './vignette.js?v=5';
 import { playUnification, playFall, playHistorical } from './ending.js';
 import { createStrategy, colorOf } from './strategy.js';
 import { createStrategyFlat } from './strategyflat.js';
@@ -3672,7 +3672,7 @@ async function showEvent(e) {
     case 'death': for (const id of e.list) { addLog(`<em>${name(id)}病逝</em>`); if (e.faction === P) await message('病逝', `${name(id)}因病去世了。`, id, 'grief'); } break;
     // Another faction's succession and fall close by themselves after the original's 240 frames.
     case 'heir': { const lapse = e.captured ? preferLapse(e.faction) : ''; addLog(`${name(e.old)}${e.captured ? '被俘' : '去世'}，${name(e.heir)}继位`); if (lapse) addLog(lapse); await message('继位', `君主${name(e.old)}${e.captured ? '被俘' : '去世'}，${name(e.heir)}继承了大业。${e.quit.length ? `<br>${e.quit.map(name).join('、')}因不服而离去。` : ''}${lapse ? `<br>${lapse}` : ''}`, e.heir, 'calm', { auto: e.faction === P ? 0 : paced(ORIGINAL.notice) }); break; }
-    case 'fall': { const lapse = preferLapse(e.faction); addLog(`<em>${factionName(e.faction)}势力灭亡</em>`); if (lapse) addLog(lapse); if (e.faction !== P) await message('灭亡', `<span style="color:${colorOf(e.faction)}">${factionName(e.faction)}</span>一族灭亡了。${lapse ? `<br>${lapse}` : ''}`, null, 'calm', { auto: paced(ORIGINAL.notice) }); break; }
+    case 'fall': { const lapse = preferLapse(e.faction); addLog(`<em>${factionName(e.faction)}势力灭亡</em>`); audio.cue('cue-fall'); if (lapse) addLog(lapse); if (e.faction !== P) await message('灭亡', `<span style="color:${colorOf(e.faction)}">${factionName(e.faction)}</span>一族灭亡了。${lapse ? `<br>${lapse}` : ''}`, null, 'calm', { auto: paced(ORIGINAL.notice) }); break; }
     case 'autobattle': {
       const { war: w, res } = e, winner = res.attWins ? w.attacker : w.defender;
       addLog(`${factionName(w.attacker)}进攻${cityName(w.city)}（${factionName(w.defender)}）：${res.attWins ? '<strong>攻陷</strong>' : '败退'}`);

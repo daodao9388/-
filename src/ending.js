@@ -9,7 +9,7 @@ import { h, avatar, figure } from './ui.js';
 // The 鸣谢 and makers are players' own names: rawText keeps them as written in 繁體 too.
 import { rawText } from './lang.js';
 
-const ART = { dusk: 'assets/ai/ending/dusk.webp', dawn: 'assets/ai/ending/dawn.webp', court: 'assets/ai/ending.webp', hall: 'assets/ai/ending/hall.webp', fallen: 'assets/ai/ending/fallen.webp', ohigashi: 'assets/ai/ending/ohigashi.webp', eiroku: 'assets/ai/ending/eiroku.webp' };
+const ART = { dusk: 'assets/ai/ending/dusk.webp', dawn: 'assets/ai/ending/dawn.webp', court: 'assets/ai/ending.webp', hall: 'assets/ai/ending/hall.webp', fallen: 'assets/ai/ending/fallen.webp', ohigashi: 'assets/ai/ending/ohigashi.webp', eiroku: 'assets/ai/ending/eiroku.webp', kawanakajima: 'assets/ai/ending/kawanakajima.webp' };
 const MAKERS = ['刀刀丶君@bilibili', '拉面家里做@bilibili'];
 const LEVEL = ['LEVEL 1', 'LEVEL 2', 'LEVEL 3'];
 const FEATURED = 12; // officers with a card of their own after the ruler; the rest pass together, so a long roll stays a pleasure
